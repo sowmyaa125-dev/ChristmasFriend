@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Christmas Friend Picker 🎄</title>
+<style>
+  :root {
+    --red: #c0392b; --red-dark: #962d22; --green: #1e7a46; --green-dark: #155c34;
+    --gold: #f4c542; --cream: #fff8ec; --ink: #2b2118; --muted: #7a6a58;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink);
+    background: radial-gradient(circle at top, #1f4d36 0%, #0f2a1d 70%); overflow-x: hidden;
+  }
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .wrap { position: relative; z-index: 1; max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { text-align: center; color: #fff; margin-bottom: 24px; }
+  header h1 { margin: 0; font-size: 2.2rem; letter-spacing: .5px; }
+  header p { margin: 6px 0 0; color: #cfe8d8; }
+  .card {
+    background: var(--cream); border-radius: 18px; padding: 22px; margin-bottom: 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35); border-top: 6px solid var(--red);
+  }
+  .card h2 { margin: 0 0 12px; font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input, select {
+    flex: 1; min-width: 0; padding: 11px 13px; border-radius: 10px; border: 2px solid #e5d8c3;
+    font-size: 1rem; background: #fff; color: var(--ink);
+  }
+  input:focus, select:focus { outline: none; border-color: var(--green); }
+  button {
+    border: none; border-radius: 10px; padding: 11px 18px; font-size: 1rem; font-weight: 600;
+    cursor: pointer; background: var(--green); color: #fff; transition: transform .1s, background .15s;
+  }
+  button:hover { background: var(--green-dark); }
+  button:active { transform: scale(.97); }
+  button.red { background: var(--red); } button.red:hover { background: var(--red-dark); }
+  button.ghost { background: transparent; color: var(--muted); border: 2px solid #e5d8c3; }
+  button.ghost:hover { background: #f3eadb; }
+  button.big { width: 100%; padding: 15px; font-size: 1.15rem; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #e5d8c3;
+    border-radius: 999px; padding: 6px 8px 6px 14px; font-weight: 600;
+  }
+  .chip button { padding: 2px 8px; font-size: .85rem; background: #f3eadb; color: var(--muted); border-radius: 999px; }
+  .chip button:hover { background: var(--red); color: #fff; }
+  .rules { margin-top: 10px; display: grid; gap: 6px; }
+  .rule { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 10px; padding: 8px 12px; border: 1px dashed #e5d8c3; }
+  .rule button { padding: 4px 10px; font-size: .85rem; }
+  .error { color: var(--red); font-weight: 600; margin-top: 10px; min-height: 1.2em; }
+  .hidden { display: none !important; }
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .person {
+    background: #fff; border: 2px solid #e5d8c3; border-radius: 14px; padding: 16px 10px; text-align: center;
+    cursor: pointer; font-weight: 700; transition: transform .15s, border-color .15s;
+  }
+  .person:hover { transform: translateY(-3px); border-color: var(--green); }
+  .person .emoji { font-size: 1.8rem; display: block; margin-bottom: 4px; }
+  .person.seen { opacity: .55; }
+  .person.seen::after { content: "✓ revealed"; display: block; font-size: .75rem; color: var(--green); font-weight: 600; margin-top: 4px; }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(10,25,17,.8); display: flex; align-items: center;
+    justify-content: center; z-index: 10; padding: 16px;
+  }
+  .modal { background: var(--cream); border-radius: 20px; padding: 28px; max-width: 380px; width: 100%; text-align: center; }
+  .gift { font-size: 5rem; cursor: pointer; user-select: none; display: inline-block; animation: wiggle 1.6s infinite; }
+  @keyframes wiggle { 0%,100% { transform: rotate(0) } 25% { transform: rotate(-8deg) } 75% { transform: rotate(8deg) } }
+  .match { font-size: 2rem; font-weight: 800; color: var(--red); margin: 8px 0; animation: pop .4s ease-out; }
+  @keyframes pop { from { transform: scale(.3); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+  .details { background: #fff; border-radius: 12px; padding: 10px; margin: 12px 0; font-size: .95rem; }
+  .tab { flex: 1; background: rgba(255,255,255,.12); color: #fff; }
+  .tab:hover { background: rgba(255,255,255,.22); }
+  .tab.active { background: var(--cream); color: var(--ink); }
+  .rule .acts { display: flex; gap: 6px; }
+  .wa { background: #25d366; } .wa:hover { background: #1da851; }
+  .rule.sent { opacity: .6; }
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .settings label { font-size: .85rem; color: var(--muted); display: grid; gap: 4px; }
+  @media (max-width: 480px) { .settings { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div class="wrap">
+  <header>
+    <h1>🎄 Christmas Friend Picker 🎁</h1>
+    <p>Add everyone, draw names, then pass the phone around to reveal secretly.</p>
+  </header>
+
+  <!-- PRIVATE LINK VIEW (opened from WhatsApp) -->
+  <section id="friend" class="hidden">
+    <div class="card" style="text-align:center">
+      <p class="muted" style="margin:0">Hi</p>
+      <h2 id="fName" style="justify-content:center;font-size:1.7rem;margin:4px 0 10px"></h2>
+      <div id="fStep1">
+        <p>This link is just for you. Tap the gift to see your Christmas friend!</p>
+        <div class="gift" id="fGift">🎁</div>
+      </div>
+      <div id="fStep2" class="hidden">
+        <p>🎉 Your Christmas friend is</p>
+        <div class="match" id="fMatch"></div>
+        <div class="details" id="fDetails"></div>
+        <p class="muted">Keep it a secret! 🤫 Don't forward this link.</p>
+      </div>
+    </div>
+  </section>
+  <section id="group" class="hidden">
+    <div class="card">
+      <h2>👋 Tap YOUR name</h2>
+      <p class="muted" style="margin-top:0">Only pick your own name. Once you pick, this phone stays locked to that name.</p>
+      <input id="gSearch" placeholder="🔍 Find your name…" autocomplete="off" style="width:100%;margin-bottom:12px">
+      <div id="gPeople" class="people"></div>
+    </div>
+  </section>
+  <div id="gConfirm" class="modal-bg hidden">
+    <div class="modal">
+      <p>Are you</p>
+      <h2 id="gcName" style="margin:0 0 10px;font-size:1.6rem"></h2>
+      <p class="muted">You can only pick once on this phone.</p>
+      <div class="row">
+        <button class="ghost" id="gcNo" style="flex:1">No, go back</button>
+        <button id="gcYes" style="flex:1">Yes, that's me</button>
+      </div>
+    </div>
+  </div>
+  <section id="badLink" class="hidden">
+    <div class="card" style="text-align:center">
+      <h2 style="justify-content:center">😕 This link doesn't work</h2>
+      <p class="muted">It may have been cut off when copying. Ask the organizer to send it again.</p>
+    </div>
+  </section>
+
+  <!-- SETUP -->
+  <section id="setup">
+    <div class="card">
+      <h2>👥 Who's playing?</h2>
+      <form id="addForm" class="row">
+        <input id="nameInput" placeholder="Type a name and press Enter" autocomplete="off" maxlength="30">
+        <button type="submit">Add</button>
+      </form>
+      <details style="margin-top:12px">
+        <summary style="cursor:pointer;font-weight:600;color:var(--green)">📋 Add many at once (paste a list)</summary>
+        <textarea id="bulkInput" rows="6" placeholder="Paste names — one per line, or separated by commas"
+          style="width:100%;margin-top:8px;padding:11px 13px;border-radius:10px;border:2px solid #e5d8c3;font:inherit;resize:vertical"></textarea>
+        <button type="button" id="bulkAdd" style="margin-top:6px">Add all</button>
+      </details>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px">
+        <p id="countNote" class="muted" style="margin:0"></p>
+        <button type="button" id="clearAll" class="ghost" style="padding:6px 12px;font-size:.85rem">Clear all names</button>
+      </div>
+      <div id="chips" class="chips"></div>
+    </div>
+
+    <div class="card">
+      <h2>🚫 Can't pick each other <span class="muted">(optional)</span></h2>
+      <p class="muted" style="margin-top:0">E.g. couples or siblings who shouldn't get each other.</p>
+      <div class="row">
+        <select id="exA"></select>
+        <select id="exB"></select>
+        <button type="button" id="addRule" class="ghost">Add rule</button>
+      </div>
+      <div id="rules" class="rules"></div>
+    </div>
+
+    <div class="card">
+      <h2>✨ Gift details <span class="muted">(optional)</span></h2>
+      <div class="settings">
+        <label>Budget<input id="budget" placeholder="e.g. ₹500 / $20"></label>
+        <label>Exchange date<input id="date" type="date"></label>
+      </div>
+    </div>
+
+    <button id="drawBtn" class="red big">🎅 Draw Names!</button>
+    <div id="error" class="error" style="color:#ffd7d2;text-align:center"></div>
+  </section>
+
+  <!-- REVEAL -->
+  <section id="reveal" class="hidden">
+    <div class="row" style="margin-bottom:14px">
+      <button id="tabGroup" class="tab">👥 One group link</button>
+      <button id="tabLinks" class="tab">📲 Separate links</button>
+      <button id="tabPhone" class="tab">📱 Pass the phone</button>
+    </div>
+
+    <div class="card" id="groupCard">
+      <h2>👥 Send one link to your WhatsApp group</h2>
+      <p class="muted" style="margin-top:0">Everyone opens the same link, taps their own name, and sees who they got. Each phone can only pick one name.</p>
+      <p class="error offlineWarn hidden" style="margin-top:0">⚠️ The app isn't online yet, so this link will only work on this computer.</p>
+      <button id="groupWa" class="wa big">Share on WhatsApp</button>
+      <button id="groupCopy" class="ghost big" style="margin-top:8px">Copy link</button>
+      <p class="muted" style="margin-bottom:0">💡 You're playing too? Open the link yourself and tap only your own name.</p>
+    </div>
+
+    <div class="card" id="linksCard">
+      <h2>📲 Send each person their private link</h2>
+      <p class="muted" style="margin-top:0">Tap <b>WhatsApp</b>, then pick that person's chat. Each link shows only that person's match. Don't open other people's links yourself, or you'll see their match.</p>
+      <p class="error offlineWarn hidden" style="margin-top:0">⚠️ The app isn't online yet, so these links will only work on this computer.</p>
+      <div class="row" style="align-items:center;margin-bottom:12px">
+        <input id="linkSearch" placeholder="🔍 Find a name…" autocomplete="off">
+        <span id="sentProgress" class="muted" style="white-space:nowrap"></span>
+      </div>
+      <div id="linkList" class="rules"></div>
+    </div>
+
+    <div class="card" id="phoneCard">
+      <h2>🎁 Tap your name to see who you got</h2>
+      <p class="muted" style="margin-top:0">Make sure nobody else is looking! Close it before passing the phone on.</p>
+      <div class="row" style="align-items:center;margin-bottom:12px">
+        <input id="search" placeholder="🔍 Find your name…" autocomplete="off">
+        <span id="progress" class="muted" style="white-space:nowrap"></span>
+      </div>
+      <div id="people" class="people"></div>
+    </div>
+    <div class="row">
+      <button id="redrawBtn" class="ghost" style="background:var(--cream)">🔁 Redraw</button>
+      <button id="resetBtn" class="red" style="flex:1">Start over</button>
+    </div>
+  </section>
+</div>
+
+<!-- MODAL -->
+<div id="modal" class="modal-bg hidden">
+  <div class="modal">
+    <div id="step1">
+      <p class="muted">Hi</p>
+      <h2 id="mName" style="margin:0 0 12px;font-size:1.6rem"></h2>
+      <p>Only you should look. Tap the gift to open!</p>
+      <div class="gift" id="giftBtn">🎁</div>
+      <p><button class="ghost" id="notMe">That's not me — go back</button></p>
+    </div>
+    <div id="step2" class="hidden">
+      <p>🎉 Your Christmas friend is</p>
+      <div class="match" id="mMatch"></div>
+      <div class="details" id="mDetails"></div>
+      <p class="muted">Keep it a secret! 🤫</p>
+      <button class="big" id="closeBtn">Got it — hide &amp; close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const KEY = "christmas-friend-picker-v1";
+const EMOJIS = ["🎅","🤶","⛄","🦌","🧝","🎄","⭐","🔔","🍪","🧦","🕯️","❄️"];
+let state = load() || { names: [], rules: [], budget: "", date: "", pairs: null, seen: [] };
+
+const $ = id => document.getElementById(id);
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
+function esc(s) { return s.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+
+function render() {
+  const drawn = !!state.pairs;
+  $("setup").classList.toggle("hidden", drawn);
+  $("reveal").classList.toggle("hidden", !drawn);
+
+  $("chips").innerHTML = state.names.map((n, i) =>
+    `<span class="chip">${esc(n)}<button title="Remove" data-rm="${i}">✕</button></span>`).join("");
+  const c = state.names.length;
+  $("countNote").textContent = c < 3 ? `Add at least ${3 - c} more ${3 - c === 1 ? "person" : "people"}.` : `${c} people ready 🎉`;
+
+  const opts = state.names.map(n => `<option>${esc(n)}</option>`).join("");
+  $("exA").innerHTML = opts; $("exB").innerHTML = opts;
+  if (c > 1) $("exB").selectedIndex = 1;
+
+  $("rules").innerHTML = state.rules.map(([a, b], i) =>
+    `<div class="rule"><span>${esc(a)} ↔ ${esc(b)}</span><button class="ghost" data-rr="${i}">Remove</button></div>`).join("");
+
+  $("budget").value = state.budget; $("date").value = state.date;
+  $("drawBtn").disabled = c < 3;
+
+  if (drawn) {
+    const q = $("search").value.trim().toLowerCase();
+    const list = state.names.map((n, i) => [n, i]).filter(([n]) => n.toLowerCase().includes(q));
+    $("people").innerHTML = list.map(([n, i]) =>
+      `<div class="person ${state.seen.includes(n) ? "seen" : ""}" data-p="${i}">
+        <span class="emoji">${EMOJIS[i % EMOJIS.length]}</span>${esc(n)}</div>`).join("")
+      || `<p class="muted">No name matches "${esc(q)}".</p>`;
+    $("progress").textContent = `${state.seen.length} / ${state.names.length} revealed`;
+
+    const view = state.view || "group";
+    $("tabGroup").classList.toggle("active", view === "group");
+    $("tabLinks").classList.toggle("active", view === "links");
+    $("tabPhone").classList.toggle("active", view === "phone");
+    $("groupCard").classList.toggle("hidden", view !== "group");
+    $("linksCard").classList.toggle("hidden", view !== "links");
+    $("phoneCard").classList.toggle("hidden", view !== "phone");
+
+    const sent = state.sent || [];
+    const lq = $("linkSearch").value.trim().toLowerCase();
+    $("linkList").innerHTML = state.names.map((n, i) => [n, i]).filter(([n]) => n.toLowerCase().includes(lq)).map(([n, i]) =>
+      `<div class="rule ${sent.includes(n) ? "sent" : ""}">
+        <span><b>${esc(n)}</b>${sent.includes(n) ? ` <span class="muted">✓ sent</span>` : ""}</span>
+        <span class="acts">
+          <button class="wa" data-wa="${i}">WhatsApp</button>
+          <button class="ghost" data-copy="${i}">Copy</button>
+        </span></div>`).join("") || `<p class="muted">No name matches "${esc(lq)}".</p>`;
+    $("sentProgress").textContent = `${sent.length} / ${state.names.length} sent`;
+    const offline = /^(file:|https?:\/\/(localhost|127\.))/.test(location.href);
+    document.querySelectorAll(".offlineWarn").forEach(el => el.classList.toggle("hidden", !offline));
+  }
+}
+
+$("addForm").onsubmit = e => {
+  e.preventDefault();
+  const n = $("nameInput").value.trim();
+  if (!n) return;
+  if (state.names.some(x => x.toLowerCase() === n.toLowerCase())) { flash(`"${n}" is already added.`); return; }
+  state.names.push(n); $("nameInput").value = ""; flash(""); save(); render();
+  $("nameInput").focus();
+};
+
+$("bulkAdd").onclick = () => {
+  const list = $("bulkInput").value.split(/[\n,;]+/).map(s => s.trim().slice(0, 30)).filter(Boolean);
+  let added = 0, dupes = 0;
+  for (const n of list) {
+    if (state.names.some(x => x.toLowerCase() === n.toLowerCase())) { dupes++; continue; }
+    state.names.push(n); added++;
+  }
+  $("bulkInput").value = "";
+  flash(dupes ? `Added ${added}. Skipped ${dupes} duplicate${dupes > 1 ? "s" : ""}.` : "");
+  save(); render();
+};
+$("clearAll").onclick = () => {
+  if (!state.names.length || !confirm(`Remove all ${state.names.length} names and rules?`)) return;
+  state.names = []; state.rules = []; save(); render();
+};
+
+$("chips").onclick = e => {
+  const i = e.target.dataset.rm; if (i === undefined) return;
+  const n = state.names[i];
+  state.names.splice(i, 1);
+  state.rules = state.rules.filter(r => !r.includes(n));
+  save(); render();
+};
+
+$("addRule").onclick = () => {
+  const a = $("exA").value, b = $("exB").value;
+  if (!a || !b || a === b) { flash("Pick two different people for the rule."); return; }
+  if (state.rules.some(r => r.includes(a) && r.includes(b))) return;
+  state.rules.push([a, b]); flash(""); save(); render();
+};
+$("rules").onclick = e => { const i = e.target.dataset.rr; if (i !== undefined) { state.rules.splice(i, 1); save(); render(); } };
+$("budget").oninput = e => { state.budget = e.target.value; save(); };
+$("date").oninput = e => { state.date = e.target.value; save(); };
+
+function blocked(a, b) { return a === b || state.rules.some(r => r.includes(a) && r.includes(b)); }
+
+// Random assignment: everyone gives to exactly one person, nobody gets themselves or a blocked person.
+function draw(names) {
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const order = [...names].sort(() => Math.random() - .5);
+    const result = {}, used = new Set();
+    const solve = i => {
+      if (i === order.length) return true;
+      const giver = order[i];
+      const options = names.filter(r => !used.has(r) && !blocked(giver, r)).sort(() => Math.random() - .5);
+      for (const r of options) {
+        result[giver] = r; used.add(r);
+        if (solve(i + 1)) return true;
+        used.delete(r);
+      }
+      return false;
+    };
+    if (solve(0)) return result;
+  }
+  return null;
+}
+
+function doDraw() {
+  const pairs = draw(state.names);
+  if (!pairs) { flash("Couldn't find a valid match with these rules — try removing some."); return false; }
+  state.pairs = pairs; state.seen = []; state.sent = [];
+  state.drawId = Math.random().toString(36).slice(2, 10);
+  save(); render(); return true;
+}
+$("drawBtn").onclick = doDraw;
+$("redrawBtn").onclick = () => {
+  const warn = (state.sent || []).length ? `\n\n⚠️ You already sent ${state.sent.length} link(s). Those people will get a different match — you'd need to send everyone new links.` : "";
+  if (confirm("Redraw everyone's names? Previous results will be lost." + warn)) doDraw();
+};
+addEventListener("hashchange", () => location.reload());
+$("resetBtn").onclick = () => {
+  if (!confirm("Start over? This clears the draw (names and rules are kept).")) return;
+  state.pairs = null; state.seen = []; save(); render();
+};
+
+let current = null;
+$("people").onclick = e => {
+  const el = e.target.closest(".person"); if (!el) return;
+  current = state.names[el.dataset.p];
+  $("mName").textContent = current;
+  $("step1").classList.remove("hidden"); $("step2").classList.add("hidden");
+  $("modal").classList.remove("hidden");
+};
+$("giftBtn").onclick = () => {
+  $("mMatch").textContent = state.pairs[current];
+  const d = [];
+  if (state.budget) d.push(`💰 Budget: <b>${esc(state.budget)}</b>`);
+  if (state.date) d.push(`📅 Exchange: <b>${new Date(state.date + "T00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</b>`);
+  $("mDetails").innerHTML = d.join("<br>");
+  $("mDetails").classList.toggle("hidden", !d.length);
+  $("step1").classList.add("hidden"); $("step2").classList.remove("hidden");
+  if (!state.seen.includes(current)) { state.seen.push(current); save(); }
+};
+$("search").oninput = render;
+
+// ---- Private links ----
+// The match is scrambled into the link (after #, so it never reaches any server).
+// This stops people seeing it by glancing at the link; it's not strong encryption.
+const SALT = "jingle-bells-2026";
+function scramble(str) {
+  const bytes = new TextEncoder().encode(str);
+  const out = bytes.map((b, i) => b ^ SALT.charCodeAt(i % SALT.length) ^ (i * 7 & 255));
+  return btoa(String.fromCharCode(...out)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function unscramble(code) {
+  const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(bin, (c, i) => c.charCodeAt(0) ^ SALT.charCodeAt(i % SALT.length) ^ (i * 7 & 255));
+  return new TextDecoder().decode(bytes);
+}
+function linkFor(name) {
+  const data = { f: name, t: state.pairs[name] };
+  if (state.budget) data.b = state.budget;
+  if (state.date) data.d = state.date;
+  return location.href.split("#")[0] + "#s=" + scramble(JSON.stringify(data));
+}
+function detailsHtml(budget, date) {
+  const d = [];
+  if (budget) d.push(`💰 Budget: <b>${esc(budget)}</b>`);
+  if (date) d.push(`📅 Exchange: <b>${new Date(date + "T00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</b>`);
+  return d.join("<br>");
+}
+function markSent(n) { state.sent = state.sent || []; if (!state.sent.includes(n)) state.sent.push(n); save(); render(); }
+
+// ---- One group link: all matches scrambled into one link; each phone may pick one name ----
+function groupLink() {
+  const n = state.names;
+  const data = { n, p: n.map(g => n.indexOf(state.pairs[g])), id: state.drawId || "x" };
+  if (state.budget) data.b = state.budget;
+  if (state.date) data.d = state.date;
+  return location.href.split("#")[0] + "#g=" + scramble(JSON.stringify(data));
+}
+function groupMsg() {
+  return `🎄 Our Christmas Friend draw is done!\n\nOpen this link, tap YOUR OWN name and see who you got 🎁\nYou can only pick once, so don't tap anyone else's name 🤫\n\n${groupLink()}`;
+}
+$("tabGroup").onclick = () => { state.view = "group"; save(); render(); };
+$("groupWa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(groupMsg()), "_blank");
+$("groupCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(groupMsg()); } catch { prompt("Copy this message:", groupMsg()); }
+  $("groupCopy").textContent = "Copied! ✓"; setTimeout(() => $("groupCopy").textContent = "Copy link", 1500);
+};
+
+function showGroupView(code) {
+  $("setup").classList.add("hidden"); $("reveal").classList.add("hidden");
+  document.querySelector("header p").textContent = "Find out who your Christmas friend is 🤫";
+  let data;
+  try { data = JSON.parse(unscramble(code)); if (!Array.isArray(data.n) || data.n.length !== data.p.length) throw 0; }
+  catch { $("badLink").classList.remove("hidden"); return; }
+  const lockKey = "cfp-picked-" + data.id;
+  const reveal = name => showFriend({ f: name, t: data.n[data.p[data.n.indexOf(name)]], b: data.b, d: data.d });
+  const already = localStorage.getItem(lockKey);
+  if (already && data.n.includes(already)) { reveal(already); return; }
+
+  $("group").classList.remove("hidden");
+  const draw = () => {
+    const q = $("gSearch").value.trim().toLowerCase();
+    $("gPeople").innerHTML = data.n.map((n, i) => [n, i]).filter(([n]) => n.toLowerCase().includes(q)).map(([n, i]) =>
+      `<div class="person" data-g="${i}"><span class="emoji">${EMOJIS[i % EMOJIS.length]}</span>${esc(n)}</div>`).join("")
+      || `<p class="muted">No name matches "${esc(q)}".</p>`;
+  };
+  $("gSearch").oninput = draw; draw();
+  let picked = null;
+  $("gPeople").onclick = e => {
+    const el = e.target.closest(".person"); if (!el) return;
+    picked = data.n[el.dataset.g]; $("gcName").textContent = picked; $("gConfirm").classList.remove("hidden");
+  };
+  $("gcNo").onclick = () => { $("gConfirm").classList.add("hidden"); picked = null; };
+  $("gcYes").onclick = () => {
+    localStorage.setItem(lockKey, picked);
+    $("gConfirm").classList.add("hidden"); $("group").classList.add("hidden");
+    reveal(picked);
+  };
+}
+
+$("tabLinks").onclick = () => { state.view = "links"; save(); render(); };
+$("tabPhone").onclick = () => { state.view = "phone"; save(); render(); };
+$("linkSearch").oninput = render;
+$("linkList").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const n = state.names[b.dataset.wa ?? b.dataset.copy];
+  const msg = `🎄 Hi ${n}! Your Christmas friend has been picked.\nOpen your private link to find out who you got (don't share it!):\n${linkFor(n)}`;
+  if (b.dataset.wa !== undefined) {
+    window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
+    markSent(n);
+  } else {
+    try { await navigator.clipboard.writeText(msg); } catch { prompt("Copy this message:", msg); }
+    b.textContent = "Copied!"; setTimeout(() => markSent(n), 700);
+  }
+};
+
+function showFriendView(code) {
+  $("setup").classList.add("hidden"); $("reveal").classList.add("hidden");
+  document.querySelector("header p").textContent = "Your Secret Santa reveal 🤫";
+  let data;
+  try { data = JSON.parse(unscramble(code)); if (!data.f || !data.t) throw 0; }
+  catch { $("badLink").classList.remove("hidden"); return; }
+  showFriend(data);
+}
+function showFriend(data) {
+  $("friend").classList.remove("hidden");
+  $("fName").textContent = data.f;
+  $("fGift").onclick = () => {
+    $("fMatch").textContent = data.t;
+    const d = detailsHtml(data.b, data.d);
+    $("fDetails").innerHTML = d; $("fDetails").classList.toggle("hidden", !d);
+    $("fStep1").classList.add("hidden"); $("fStep2").classList.remove("hidden");
+  };
+}
+const closeModal = () => { $("modal").classList.add("hidden"); $("mMatch").textContent = ""; $("search").value = ""; current = null; render(); };
+$("closeBtn").onclick = closeModal;
+$("notMe").onclick = closeModal;
+
+function flash(msg) { $("error").textContent = msg; }
+
+// Snow
+const cv = $("snow"), ctx = cv.getContext("2d");
+let flakes = [];
+function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+addEventListener("resize", resize); resize();
+for (let i = 0; i < 90; i++) flakes.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: Math.random() * 2.5 + 1, s: Math.random() * .8 + .3, d: Math.random() * 2 });
+(function snow() {
+  ctx.clearRect(0, 0, cv.width, cv.height); ctx.fillStyle = "rgba(255,255,255,.85)";
+  for (const f of flakes) {
+    f.y += f.s; f.x += Math.sin(f.d += .01) * .4;
+    if (f.y > cv.height) { f.y = -5; f.x = Math.random() * cv.width; }
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+  }
+  requestAnimationFrame(snow);
+})();
+
+const linkCode = location.hash.match(/^#s=(.+)$/);
+const groupCode = location.hash.match(/^#g=(.+)$/);
+if (linkCode) showFriendView(linkCode[1]);
+else if (groupCode) showGroupView(groupCode[1]);
+else render();
+</script>
+</body>
+</html>
