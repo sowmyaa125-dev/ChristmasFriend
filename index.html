@@ -67,12 +67,19 @@
     position: fixed; inset: 0; background: rgba(10,25,17,.8); display: flex; align-items: center;
     justify-content: center; z-index: 10; padding: 16px;
   }
-  .modal { background: var(--cream); border-radius: 20px; padding: 28px; max-width: 380px; width: 100%; text-align: center; }
+  .modal { background: var(--cream); border-radius: 20px; padding: 24px; max-width: 380px; width: 100%; text-align: center; max-height: 94vh; overflow-y: auto; }
   .gift { font-size: 5rem; cursor: pointer; user-select: none; display: inline-block; animation: wiggle 1.6s infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(0) } 25% { transform: rotate(-8deg) } 75% { transform: rotate(8deg) } }
   .match { font-size: 2rem; font-weight: 800; color: var(--red); margin: 8px 0; animation: pop .4s ease-out; }
   @keyframes pop { from { transform: scale(.3); opacity: 0 } to { transform: scale(1); opacity: 1 } }
   .details { background: #fff; border-radius: 12px; padding: 10px; margin: 12px 0; font-size: .95rem; }
+  .wheelWrap { position: relative; width: 280px; max-width: 100%; margin: 14px auto; }
+  .wheelWrap canvas { width: 100%; aspect-ratio: 1; display: block; filter: drop-shadow(0 6px 12px rgba(0,0,0,.3)); }
+  .pointer {
+    position: absolute; top: -10px; left: 50%; transform: translateX(-50%); z-index: 2; width: 0; height: 0;
+    border-left: 16px solid transparent; border-right: 16px solid transparent; border-top: 30px solid var(--gold);
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,.5));
+  }
   .tab { flex: 1; background: rgba(255,255,255,.12); color: #fff; }
   .tab:hover { background: rgba(255,255,255,.22); }
   .tab.active { background: var(--cream); color: var(--ink); }
@@ -98,8 +105,9 @@
       <p class="muted" style="margin:0">Hi</p>
       <h2 id="fName" style="justify-content:center;font-size:1.7rem;margin:4px 0 10px"></h2>
       <div id="fStep1">
-        <p>This link is just for you. Tap the gift to see your Christmas friend!</p>
-        <div class="gift" id="fGift">🎁</div>
+        <p>This is just for you. Spin the wheel to find your Christmas friend!</p>
+        <div class="wheelWrap"><div class="pointer"></div><canvas id="fWheel" width="560" height="560"></canvas></div>
+        <button id="fSpin" class="red big">🎡 Spin!</button>
       </div>
       <div id="fStep2" class="hidden">
         <p>🎉 Your Christmas friend is</p>
@@ -229,8 +237,9 @@
     <div id="step1">
       <p class="muted">Hi</p>
       <h2 id="mName" style="margin:0 0 12px;font-size:1.6rem"></h2>
-      <p>Only you should look. Tap the gift to open!</p>
-      <div class="gift" id="giftBtn">🎁</div>
+      <p>Only you should look. Spin the wheel!</p>
+      <div class="wheelWrap"><div class="pointer"></div><canvas id="mWheel" width="560" height="560"></canvas></div>
+      <button id="mSpin" class="red big">🎡 Spin!</button>
       <p><button class="ghost" id="notMe">That's not me — go back</button></p>
     </div>
     <div id="step2" class="hidden">
@@ -396,17 +405,64 @@ $("people").onclick = e => {
   $("mName").textContent = current;
   $("step1").classList.remove("hidden"); $("step2").classList.add("hidden");
   $("modal").classList.remove("hidden");
+  setupWheel($("mWheel"), $("mSpin"), state.pairs[current], state.names.filter(n => n !== current), revealInModal);
 };
-$("giftBtn").onclick = () => {
+// ---- Spinning wheel ----
+// The match is already decided by the fair draw; the wheel always lands on it.
+// It shows the match plus up to 11 other names so the wheel stays readable.
+const WHEEL_COLORS = ["#c0392b", "#1e7a46", "#f4c542", "#962d22", "#155c34", "#e8a33d"];
+function wheelLabels(match, pool) {
+  const labels = pool.filter(n => n !== match).sort(() => Math.random() - .5).slice(0, 11);
+  const target = Math.floor(Math.random() * (labels.length + 1));
+  labels.splice(target, 0, match);
+  const fill = ["🎁", "⭐", "🎄", "🔔", "❄️", "🦌"];
+  for (let k = 0; labels.length < 6; k++) labels.push(fill[k]);
+  return { labels, target };
+}
+function drawWheel(canvas, labels, rot) {
+  const ctx = canvas.getContext("2d"), S = canvas.width, c = S / 2, r = c - 8, n = labels.length, seg = 2 * Math.PI / n;
+  ctx.clearRect(0, 0, S, S);
+  ctx.beginPath(); ctx.arc(c, c, r + 6, 0, 2 * Math.PI); ctx.fillStyle = "#fff8ec"; ctx.fill();
+  for (let i = 0; i < n; i++) {
+    const a0 = rot + i * seg, color = WHEEL_COLORS[(i === n - 1 && n % 6 === 1) ? 3 : i % 6];
+    ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, r, a0, a0 + seg); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = "#fff8ec"; ctx.lineWidth = 3; ctx.stroke();
+    ctx.save(); ctx.translate(c, c); ctx.rotate(a0 + seg / 2);
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillStyle = color === "#f4c542" || color === "#e8a33d" ? "#2b2118" : "#fff";
+    ctx.font = `bold ${n > 9 ? 22 : 26}px "Segoe UI", sans-serif`;
+    const t = labels[i].length > 12 ? labels[i].slice(0, 11) + "…" : labels[i];
+    ctx.fillText(t, r - 18, 0); ctx.restore();
+  }
+  ctx.beginPath(); ctx.arc(c, c, 42, 0, 2 * Math.PI); ctx.fillStyle = "#fff8ec"; ctx.fill();
+  ctx.font = "44px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("🎅", c, c + 3);
+}
+function setupWheel(canvas, button, match, pool, onDone) {
+  const { labels, target } = wheelLabels(match, pool);
+  const seg = 2 * Math.PI / labels.length;
+  drawWheel(canvas, labels, 0);
+  button.disabled = false; button.textContent = "🎡 Spin!";
+  button.onclick = () => {
+    button.disabled = true; button.textContent = "Spinning…";
+    // Pointer is at the top (-90°). Land the middle of the target slice there, slightly off-centre.
+    const end = -Math.PI / 2 - (target + .5) * seg + (Math.random() - .5) * seg * .6 + 2 * Math.PI * 7;
+    const start = performance.now(), dur = 4800;
+    const step = now => {
+      const p = Math.min(1, (now - start) / dur), ease = 1 - Math.pow(1 - p, 4);
+      drawWheel(canvas, labels, end * ease);
+      if (p < 1) requestAnimationFrame(step); else setTimeout(onDone, 700);
+    };
+    requestAnimationFrame(step);
+  };
+}
+
+function revealInModal() {
   $("mMatch").textContent = state.pairs[current];
-  const d = [];
-  if (state.budget) d.push(`💰 Budget: <b>${esc(state.budget)}</b>`);
-  if (state.date) d.push(`📅 Exchange: <b>${new Date(state.date + "T00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</b>`);
-  $("mDetails").innerHTML = d.join("<br>");
-  $("mDetails").classList.toggle("hidden", !d.length);
+  const d = detailsHtml(state.budget, state.date);
+  $("mDetails").innerHTML = d; $("mDetails").classList.toggle("hidden", !d);
   $("step1").classList.add("hidden"); $("step2").classList.remove("hidden");
   if (!state.seen.includes(current)) { state.seen.push(current); save(); }
-};
+}
 $("search").oninput = render;
 
 // ---- Private links ----
@@ -425,6 +481,8 @@ function unscramble(code) {
 }
 function linkFor(name) {
   const data = { f: name, t: state.pairs[name] };
+  // A few other names to fill the wheel (never the person themselves).
+  data.w = state.names.filter(n => n !== name && n !== data.t).sort(() => Math.random() - .5).slice(0, 11);
   if (state.budget) data.b = state.budget;
   if (state.date) data.d = state.date;
   return location.href.split("#")[0] + "#s=" + scramble(JSON.stringify(data));
@@ -462,7 +520,7 @@ function showGroupView(code) {
   try { data = JSON.parse(unscramble(code)); if (!Array.isArray(data.n) || data.n.length !== data.p.length) throw 0; }
   catch { $("badLink").classList.remove("hidden"); return; }
   const lockKey = "cfp-picked-" + data.id;
-  const reveal = name => showFriend({ f: name, t: data.n[data.p[data.n.indexOf(name)]], b: data.b, d: data.d });
+  const reveal = name => showFriend({ f: name, t: data.n[data.p[data.n.indexOf(name)]], b: data.b, d: data.d }, data.n);
   const already = localStorage.getItem(lockKey);
   if (already && data.n.includes(already)) { reveal(already); return; }
 
@@ -509,17 +567,17 @@ function showFriendView(code) {
   let data;
   try { data = JSON.parse(unscramble(code)); if (!data.f || !data.t) throw 0; }
   catch { $("badLink").classList.remove("hidden"); return; }
-  showFriend(data);
+  showFriend(data, Array.isArray(data.w) ? data.w : []);
 }
-function showFriend(data) {
+function showFriend(data, pool) {
   $("friend").classList.remove("hidden");
   $("fName").textContent = data.f;
-  $("fGift").onclick = () => {
+  setupWheel($("fWheel"), $("fSpin"), data.t, pool.filter(n => n !== data.f), () => {
     $("fMatch").textContent = data.t;
     const d = detailsHtml(data.b, data.d);
     $("fDetails").innerHTML = d; $("fDetails").classList.toggle("hidden", !d);
     $("fStep1").classList.add("hidden"); $("fStep2").classList.remove("hidden");
-  };
+  });
 }
 const closeModal = () => { $("modal").classList.add("hidden"); $("mMatch").textContent = ""; $("search").value = ""; current = null; render(); };
 $("closeBtn").onclick = closeModal;
