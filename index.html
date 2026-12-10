@@ -50,7 +50,7 @@
   .chip button { padding: 2px 8px; font-size: .85rem; background: #f3eadb; color: var(--muted); border-radius: 999px; }
   .chip button:hover { background: var(--red); color: #fff; }
   .rules { margin-top: 10px; display: grid; gap: 6px; }
-  .rule { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 10px; padding: 8px 12px; border: 1px dashed #e5d8c3; }
+  .rule { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; background: #fff; border-radius: 10px; padding: 8px 12px; border: 1px dashed #e5d8c3; }
   .rule button { padding: 4px 10px; font-size: .85rem; }
   .error { color: var(--red); font-weight: 600; margin-top: 10px; min-height: 1.2em; }
   .hidden { display: none !important; }
@@ -120,20 +120,25 @@
   <section id="group" class="hidden">
     <div class="card">
       <h2>👋 Tap YOUR name</h2>
-      <p class="muted" style="margin-top:0">Only pick your own name. Once you pick, this phone stays locked to that name.</p>
+      <p class="muted" style="margin-top:0">Then type the secret PIN the organizer sent you. 🔐</p>
       <input id="gSearch" placeholder="🔍 Find your name…" autocomplete="off" style="width:100%;margin-bottom:12px">
       <div id="gPeople" class="people"></div>
     </div>
   </section>
   <div id="gConfirm" class="modal-bg hidden">
     <div class="modal">
-      <p>Are you</p>
-      <h2 id="gcName" style="margin:0 0 10px;font-size:1.6rem"></h2>
-      <p class="muted">You can only pick once on this phone.</p>
-      <div class="row">
-        <button class="ghost" id="gcNo" style="flex:1">No, go back</button>
-        <button id="gcYes" style="flex:1">Yes, that's me</button>
-      </div>
+      <p class="muted" style="margin:0">Hi</p>
+      <h2 id="gcName" style="margin:4px 0 10px;font-size:1.6rem"></h2>
+      <p>🔐 Enter your secret 6-digit PIN</p>
+      <form id="gcForm">
+        <input id="gcPin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••••"
+          style="width:100%;text-align:center;font-size:1.7rem;letter-spacing:10px">
+        <div id="gcErr" class="error"></div>
+        <div class="row">
+          <button type="button" class="ghost" id="gcNo" style="flex:1">Back</button>
+          <button type="submit" id="gcYes" style="flex:1">Unlock 🔓</button>
+        </div>
+      </form>
     </div>
   </div>
   <section id="badLink" class="hidden">
@@ -190,18 +195,30 @@
   <!-- REVEAL -->
   <section id="reveal" class="hidden">
     <div class="row" style="margin-bottom:14px">
-      <button id="tabGroup" class="tab">👥 One group link</button>
+      <button id="tabGroup" class="tab">🔐 Group link + PIN</button>
       <button id="tabLinks" class="tab">📲 Separate links</button>
       <button id="tabPhone" class="tab">📱 Pass the phone</button>
     </div>
 
     <div class="card" id="groupCard">
-      <h2>👥 Send one link to your WhatsApp group</h2>
-      <p class="muted" style="margin-top:0">Everyone opens the same link, taps their own name, and sees who they got. Each phone can only pick one name.</p>
+      <h2>🔐 One group link + a secret PIN for each person</h2>
+      <p class="muted" style="margin-top:0">Everyone opens the same link, taps their name and types their own PIN. Without the right PIN, nobody can see anyone else's match.</p>
       <p class="error offlineWarn hidden" style="margin-top:0">⚠️ The app isn't online yet, so this link will only work on this computer.</p>
-      <button id="groupWa" class="wa big">Share on WhatsApp</button>
-      <button id="groupCopy" class="ghost big" style="margin-top:8px">Copy link</button>
-      <p class="muted" style="margin-bottom:0">💡 You're playing too? Open the link yourself and tap only your own name.</p>
+
+      <h3 style="margin:16px 0 4px">Step 1 · Send each person their PIN privately</h3>
+      <p class="muted" style="margin-top:0">Send it in their <b>personal</b> chat, never in the group. You can also tell them face to face.</p>
+      <button id="pinNext" class="wa big">Send next PIN on WhatsApp</button>
+      <div class="row" style="align-items:center;margin:12px 0">
+        <input id="pinSearch" placeholder="🔍 Find a name…" autocomplete="off">
+        <span id="pinProgress" class="muted" style="white-space:nowrap"></span>
+      </div>
+      <div id="pinList" class="rules"></div>
+
+      <h3 style="margin:18px 0 4px">Step 2 · Share the group link</h3>
+      <p class="muted" style="margin-top:0">Post this once in your WhatsApp group.</p>
+      <button id="groupWa" class="wa big" disabled>Preparing secure link…</button>
+      <button id="groupCopy" class="ghost big" style="margin-top:8px" disabled>Copy link</button>
+      <p class="muted" style="margin-bottom:0">💡 Playing too? Open the link and use your own PIN like everyone else.</p>
     </div>
 
     <div class="card" id="linksCard">
@@ -309,6 +326,7 @@ function render() {
           <button class="ghost" data-copy="${i}">Copy</button>
         </span></div>`).join("") || `<p class="muted">No name matches "${esc(lq)}".</p>`;
     $("sentProgress").textContent = `${sent.length} / ${state.names.length} sent`;
+    if (view === "group") renderPins();
     const offline = /^(file:|https?:\/\/(localhost|127\.))/.test(location.href);
     document.querySelectorAll(".offlineWarn").forEach(el => el.classList.toggle("hidden", !offline));
   }
@@ -385,11 +403,16 @@ function doDraw() {
   if (!pairs) { flash("Couldn't find a valid match with these rules — try removing some."); return false; }
   state.pairs = pairs; state.seen = []; state.sent = [];
   state.drawId = Math.random().toString(36).slice(2, 10);
+  // PINs stay the same across redraws, so PINs already sent keep working.
+  state.pins = state.pins || {};
+  for (const n of state.names) if (!state.pins[n]) state.pins[n] = newPin();
+  state.groupCache = null;
   save(); render(); return true;
 }
 $("drawBtn").onclick = doDraw;
 $("redrawBtn").onclick = () => {
-  const warn = (state.sent || []).length ? `\n\n⚠️ You already sent ${state.sent.length} link(s). Those people will get a different match — you'd need to send everyone new links.` : "";
+  const warn = (state.sent || []).length ? `\n\n⚠️ You already sent ${state.sent.length} link(s). Those people will get a different match — you'd need to send everyone new links.`
+    : `\n\n⚠️ If you already shared the group link, you'll need to share the new one (PINs stay the same).`;
   if (confirm("Redraw everyone's names? Previous results will be lost." + warn)) doDraw();
 };
 addEventListener("hashchange", () => location.reload());
@@ -495,35 +518,116 @@ function detailsHtml(budget, date) {
 }
 function markSent(n) { state.sent = state.sent || []; if (!state.sent.includes(n)) state.sent.push(n); save(); render(); }
 
-// ---- One group link: all matches scrambled into one link; each phone may pick one name ----
-function groupLink() {
-  const n = state.names;
-  const data = { n, p: n.map(g => n.indexOf(state.pairs[g])), id: state.drawId || "x" };
+// ---- Group link + PIN ----
+// Each person's match is encrypted (AES-GCM) with a key made from their own 6-digit PIN.
+// The group link holds only the names and these locked boxes, so a name alone reveals nothing.
+const PIN_ROUNDS = 100000;
+const toB64 = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function pinKey(pin, salt) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: PIN_ROUNDS, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 128 }, false, ["encrypt", "decrypt"]);
+}
+async function lockMatch(pin, idx) {
+  const salt = crypto.getRandomValues(new Uint8Array(8)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await pinKey(pin, salt), new Uint8Array([idx >> 8, idx & 255])));
+  const out = new Uint8Array(20 + ct.length); out.set(salt); out.set(iv, 8); out.set(ct, 20);
+  return toB64(out);
+}
+async function unlockMatch(pin, box) {   // returns the match index, or null for a wrong PIN
+  try {
+    const b = fromB64(box);
+    const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(8, 20) }, await pinKey(pin, b.slice(0, 8)), b.slice(20)));
+    return (pt[0] << 8) | pt[1];
+  } catch { return null; }
+}
+function newPin() { return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0"); }
+
+let groupBusy = false;
+async function ensureGroupLink() {
+  const base = location.href.split("#")[0];
+  if (groupBusy || (state.groupCache && state.groupCache.id === state.drawId && state.groupCache.base === base)) return;
+  groupBusy = true;
+  const n = state.names, id = state.drawId;
+  const boxes = await Promise.all(n.map(g => lockMatch(state.pins[g], n.indexOf(state.pairs[g]))));
+  groupBusy = false;
+  if (id !== state.drawId) return;   // a redraw happened meanwhile
+  const data = { v: 2, n, e: boxes, id };
   if (state.budget) data.b = state.budget;
   if (state.date) data.d = state.date;
-  return location.href.split("#")[0] + "#g=" + scramble(JSON.stringify(data));
+  state.groupCache = { id, base, link: base + "#g=" + scramble(JSON.stringify(data)) };
+  save(); render();
 }
 function groupMsg() {
-  return `🎄 Our Christmas Friend draw is done!\n\nOpen this link, tap YOUR OWN name and see who you got 🎁\nYou can only pick once, so don't tap anyone else's name 🤫\n\n${groupLink()}`;
+  return `🎄 Our Christmas Friend draw is done!\n\nOpen this link, tap YOUR name and type the secret PIN I sent you privately 🔐 Then spin the wheel to see who you got 🎁\n\n${state.groupCache.link}`;
 }
+function pinMsg(n) {
+  return `🎄 Christmas Friend 🎁\nHi ${n}! Your secret PIN is: *${state.pins[n]}*\n\nKeep it private 🤫 You'll need it to open the group link and see who you got.`;
+}
+function markPinSent(n) { state.pinSent = state.pinSent || []; if (!state.pinSent.includes(n)) state.pinSent.push(n); save(); render(); }
+function sendPinWa(n) { window.open("https://wa.me/?text=" + encodeURIComponent(pinMsg(n)), "_blank"); markPinSent(n); }
+
 $("tabGroup").onclick = () => { state.view = "group"; save(); render(); };
 $("groupWa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(groupMsg()), "_blank");
 $("groupCopy").onclick = async () => {
   try { await navigator.clipboard.writeText(groupMsg()); } catch { prompt("Copy this message:", groupMsg()); }
   $("groupCopy").textContent = "Copied! ✓"; setTimeout(() => $("groupCopy").textContent = "Copy link", 1500);
 };
+$("pinNext").onclick = () => {
+  const next = state.names.find(n => !(state.pinSent || []).includes(n));
+  if (next) sendPinWa(next);
+};
+$("pinSearch").oninput = render;
+$("pinList").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const n = state.names[b.dataset.pwa ?? b.dataset.pcopy ?? b.dataset.pshow];
+  if (b.dataset.pshow !== undefined) { b.textContent = b.textContent === "Show" ? state.pins[n] : "Show"; return; }
+  if (b.dataset.pwa !== undefined) { sendPinWa(n); return; }
+  try { await navigator.clipboard.writeText(pinMsg(n)); } catch { prompt("Copy this message:", pinMsg(n)); }
+  b.textContent = "Copied!"; setTimeout(() => markPinSent(n), 700);
+};
+function renderPins() {
+  const sent = state.pinSent || [];
+  const q = $("pinSearch").value.trim().toLowerCase();
+  $("pinList").innerHTML = state.names.map((n, i) => [n, i]).filter(([n]) => n.toLowerCase().includes(q)).map(([n, i]) =>
+    `<div class="rule ${sent.includes(n) ? "sent" : ""}">
+      <span><b>${esc(n)}</b>${sent.includes(n) ? ` <span class="muted">✓ sent</span>` : ""}</span>
+      <span class="acts">
+        <button class="ghost" data-pshow="${i}" title="Show PIN">Show</button>
+        <button class="wa" data-pwa="${i}">WhatsApp</button>
+        <button class="ghost" data-pcopy="${i}">Copy</button>
+      </span></div>`).join("") || `<p class="muted">No name matches "${esc(q)}".</p>`;
+  const left = state.names.filter(n => !sent.includes(n));
+  $("pinProgress").textContent = `${state.names.length - left.length} / ${state.names.length} sent`;
+  $("pinNext").disabled = !left.length;
+  $("pinNext").textContent = left.length ? `Send next PIN on WhatsApp → ${left[0]}` : "All PINs sent ✓";
+  const ready = state.groupCache && state.groupCache.id === state.drawId;
+  $("groupWa").disabled = $("groupCopy").disabled = !ready;
+  $("groupWa").textContent = ready ? "Share group link on WhatsApp" : "Preparing secure link…";
+  if (!ready) ensureGroupLink();
+}
 
 function showGroupView(code) {
   $("setup").classList.add("hidden"); $("reveal").classList.add("hidden");
   document.querySelector("header p").textContent = "Find out who your Christmas friend is 🤫";
   let data;
-  try { data = JSON.parse(unscramble(code)); if (!Array.isArray(data.n) || data.n.length !== data.p.length) throw 0; }
+  try { data = JSON.parse(unscramble(code)); if (data.v !== 2 || !Array.isArray(data.n) || data.n.length !== data.e.length) throw 0; }
   catch { $("badLink").classList.remove("hidden"); return; }
-  const lockKey = "cfp-picked-" + data.id;
-  const reveal = name => showFriend({ f: name, t: data.n[data.p[data.n.indexOf(name)]], b: data.b, d: data.d }, data.n);
-  const already = localStorage.getItem(lockKey);
-  if (already && data.n.includes(already)) { reveal(already); return; }
+  const memKey = "cfp-unlocked-" + data.id;
+  const reveal = (name, idx) => showFriend({ f: name, t: data.n[idx], b: data.b, d: data.d }, data.n);
 
+  // Already unlocked on this phone? Go straight to their wheel.
+  try {
+    const mem = JSON.parse(localStorage.getItem(memKey));
+    if (mem && data.n.includes(mem.name)) {
+      unlockMatch(mem.pin, data.e[data.n.indexOf(mem.name)]).then(idx => idx === null ? showList() : reveal(mem.name, idx));
+      return;
+    }
+  } catch {}
+  showList();
+
+  function showList() {
   $("group").classList.remove("hidden");
   const draw = () => {
     const q = $("gSearch").value.trim().toLowerCase();
@@ -535,14 +639,24 @@ function showGroupView(code) {
   let picked = null;
   $("gPeople").onclick = e => {
     const el = e.target.closest(".person"); if (!el) return;
-    picked = data.n[el.dataset.g]; $("gcName").textContent = picked; $("gConfirm").classList.remove("hidden");
+    picked = data.n[el.dataset.g]; $("gcName").textContent = picked;
+    $("gcPin").value = ""; $("gcErr").textContent = "";
+    $("gConfirm").classList.remove("hidden"); $("gcPin").focus();
   };
   $("gcNo").onclick = () => { $("gConfirm").classList.add("hidden"); picked = null; };
-  $("gcYes").onclick = () => {
-    localStorage.setItem(lockKey, picked);
+  $("gcForm").onsubmit = async e => {
+    e.preventDefault();
+    const pin = $("gcPin").value.trim();
+    if (!/^\d{6}$/.test(pin)) { $("gcErr").textContent = "The PIN has 6 digits."; return; }
+    $("gcYes").disabled = true; $("gcYes").textContent = "Checking…";
+    const idx = await unlockMatch(pin, data.e[data.n.indexOf(picked)]);
+    $("gcYes").disabled = false; $("gcYes").textContent = "Unlock 🔓";
+    if (idx === null) { $("gcErr").textContent = "❌ Wrong PIN. Check the message from the organizer."; $("gcPin").select(); return; }
+    localStorage.setItem(memKey, JSON.stringify({ name: picked, pin }));
     $("gConfirm").classList.add("hidden"); $("group").classList.add("hidden");
-    reveal(picked);
+    reveal(picked, idx);
   };
+  }
 }
 
 $("tabLinks").onclick = () => { state.view = "links"; save(); render(); };
