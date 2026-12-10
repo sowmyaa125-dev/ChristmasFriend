@@ -139,6 +139,7 @@
           <button type="submit" id="gcYes" style="flex:1">Unlock 🔓</button>
         </div>
       </form>
+      <p class="muted" style="margin-bottom:0;font-size:.85rem">🤔 No PIN? The organizer sends it to your <b>personal</b> WhatsApp chat (not the group). If you can't find it, ask them to send it again.</p>
     </div>
   </div>
   <section id="badLink" class="hidden">
@@ -205,6 +206,7 @@
       <p class="muted" style="margin-top:0">Everyone opens the same link, taps their name and types their own PIN. Without the right PIN, nobody can see anyone else's match.</p>
       <p class="error offlineWarn hidden" style="margin-top:0">⚠️ The app isn't online yet, so this link will only work on this computer.</p>
 
+      <p style="background:#fff3cd;border-radius:10px;padding:10px 12px;margin:12px 0 0">❗ <b>PINs are not sent automatically.</b> Do Step 1 for every person, or nobody can open the group link.</p>
       <h3 style="margin:16px 0 4px">Step 1 · Send each person their PIN privately</h3>
       <p class="muted" style="margin-top:0">Send it in their <b>personal</b> chat, never in the group. You can also tell them face to face.</p>
       <button id="pinNext" class="wa big">Send next PIN on WhatsApp</button>
@@ -569,8 +571,13 @@ function markPinSent(n) { state.pinSent = state.pinSent || []; if (!state.pinSen
 function sendPinWa(n) { window.open("https://wa.me/?text=" + encodeURIComponent(pinMsg(n)), "_blank"); markPinSent(n); }
 
 $("tabGroup").onclick = () => { state.view = "group"; save(); render(); };
-$("groupWa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(groupMsg()), "_blank");
+function pinsReadyCheck() {
+  const left = state.names.filter(n => !(state.pinSent || []).includes(n)).length;
+  return !left || confirm(`⚠️ ${left} people haven't been sent their PIN yet.\n\nThe group link does NOT contain PINs, so without Step 1 nobody can open their match.\n\nShare the group link anyway? (You can still send the PINs afterwards.)`);
+}
+$("groupWa").onclick = () => { if (pinsReadyCheck()) window.open("https://wa.me/?text=" + encodeURIComponent(groupMsg()), "_blank"); };
 $("groupCopy").onclick = async () => {
+  if (!pinsReadyCheck()) return;
   try { await navigator.clipboard.writeText(groupMsg()); } catch { prompt("Copy this message:", groupMsg()); }
   $("groupCopy").textContent = "Copied! ✓"; setTimeout(() => $("groupCopy").textContent = "Copy link", 1500);
 };
@@ -612,8 +619,16 @@ function showGroupView(code) {
   $("setup").classList.add("hidden"); $("reveal").classList.add("hidden");
   document.querySelector("header p").textContent = "Find out who your Christmas friend is 🤫";
   let data;
-  try { data = JSON.parse(unscramble(code)); if (data.v !== 2 || !Array.isArray(data.n) || data.n.length !== data.e.length) throw 0; }
-  catch { $("badLink").classList.remove("hidden"); return; }
+  try { data = JSON.parse(unscramble(code)); } catch { data = null; }
+  if (data && Array.isArray(data.n) && Array.isArray(data.p) && data.v !== 2) {
+    $("badLink").classList.remove("hidden");
+    $("badLink").querySelector("h2").textContent = "🔄 This is an old link";
+    $("badLink").querySelector("p").textContent = "The app was updated to use secret PINs. Ask the organizer to share the new group link and send you your PIN.";
+    return;
+  }
+  if (!data || data.v !== 2 || !Array.isArray(data.n) || !Array.isArray(data.e) || data.n.length !== data.e.length) {
+    $("badLink").classList.remove("hidden"); return;
+  }
   const memKey = "cfp-unlocked-" + data.id;
   const reveal = (name, idx) => showFriend({ f: name, t: data.n[idx], b: data.b, d: data.d }, data.n);
 
@@ -714,6 +729,14 @@ for (let i = 0; i < 90; i++) flakes.push({ x: Math.random() * innerWidth, y: Mat
   }
   requestAnimationFrame(snow);
 })();
+
+// Draws made with an older version have no PINs yet: add them, keeping the same matches.
+if (state.pairs) {
+  state.pins = state.pins || {};
+  for (const n of state.names) if (!state.pins[n]) state.pins[n] = newPin();
+  if (!state.drawId) state.drawId = Math.random().toString(36).slice(2, 10);
+  save();
+}
 
 const linkCode = location.hash.match(/^#s=(.+)$/);
 const groupCode = location.hash.match(/^#g=(.+)$/);
